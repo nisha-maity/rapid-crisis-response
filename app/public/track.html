@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RCR Live Tracking</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: #0f0f0f;
+      color: #fff;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #topbar {
+      background: #c0392b;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 1000;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+      flex-shrink: 0;
+    }
+
+    #topbar h1 { font-size: 16px; font-weight: 700; }
+
+    #status-badge {
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    #status-badge.active    { background: rgba(255,255,255,0.25); }
+    #status-badge.resolved  { background: #27ae60; }
+    #status-badge.cancelled { background: #7f8c8d; }
+
+    #type-banner {
+      background: #1a1a1a;
+      padding: 7px 16px;
+      font-size: 13px;
+      color: #e74c3c;
+      font-weight: 600;
+      border-bottom: 1px solid #2a2a2a;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    #map { flex: 1; width: 100%; z-index: 1; }
+
+    #bottom-panel {
+      background: #1a1a1a;
+      padding: 12px 16px;
+      z-index: 1000;
+      border-top: 1px solid #2a2a2a;
+      flex-shrink: 0;
+    }
+
+    #distance-row {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .coord-box { text-align: center; flex: 1; }
+    .coord-box .label {
+      font-size: 10px; color: #aaa;
+      text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .coord-box .value {
+      font-size: 11px; font-weight: 600;
+      margin-top: 2px; line-height: 1.4;
+    }
+    .coord-box.victim  .value { color: #e74c3c; }
+    .coord-box.rescuer .value { color: #3498db; }
+
+    #distance-display { text-align: center; flex: 1; }
+    #dist-value { font-size: 20px; font-weight: 700; color: #f39c12; }
+    .dist-label { font-size: 10px; color: #aaa; text-transform: uppercase; }
+
+    #btn-row { display: flex; gap: 10px; }
+
+    .btn {
+      flex: 1; padding: 12px; border: none;
+      border-radius: 10px; font-size: 14px;
+      font-weight: 600; cursor: pointer;
+      font-family: 'Inter', sans-serif;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    #btn-rescuer { background: #3498db; color: #fff; }
+    #btn-resolve { background: #27ae60; color: #fff; }
+
+    #loading {
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 9999;
+      gap: 16px;
+    }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 4px solid #333;
+      border-top-color: #e74c3c;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading p { font-size: 14px; color: #aaa; }
+
+    #toast {
+      position: fixed;
+      bottom: 160px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #333;
+      color: #fff;
+      padding: 10px 20px;
+      border-radius: 20px;
+      font-size: 13px;
+      z-index: 9999;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    #toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div id="loading">
+    <div class="spinner"></div>
+    <p>Connecting to session...</p>
+  </div>
+
+  <div id="topbar">
+    <h1>🚨 RCR Live Tracking</h1>
+    <span id="status-badge" class="active">ACTIVE</span>
+  </div>
+
+  <div id="type-banner">
+    <span id="type-icon">⚠️</span>
+    <span id="type-text">Loading...</span>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="bottom-panel">
+    <div id="distance-row">
+      <div class="coord-box victim">
+        <div class="label">📍 Victim</div>
+        <div class="value" id="victim-coords">--</div>
+      </div>
+      <div id="distance-display">
+        <div id="dist-value">--</div>
+        <div class="dist-label">Distance</div>
+      </div>
+      <div class="coord-box rescuer">
+        <div class="label">🏃 Rescuer</div>
+        <div class="value" id="rescuer-coords">Waiting...</div>
+      </div>
+    </div>
+
+    <div id="btn-row">
+      <button class="btn" id="btn-rescuer" onclick="startRescuerTracking()">
+        📍 I'm the Rescuer
+      </button>
+      <button class="btn" id="btn-resolve" onclick="markResolved()">
+        ✅ Help Provided
+      </button>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyBhXTt_FpUqtUdIQm_xEHBPZyCp1MYD4ng",
+      authDomain: "rapid-crisis-response-831d3.firebaseapp.com",
+      databaseURL: "https://rapid-crisis-response-831d3-default-rtdb.firebaseio.com",
+      projectId: "rapid-crisis-response-831d3"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    const sessionId = new URLSearchParams(window.location.search).get("sessionId");
+
+    if (!sessionId) {
+      document.getElementById("loading").innerHTML =
+        "<p style='color:#e74c3c;font-size:16px;text-align:center;padding:20px'>❌ Invalid or missing session ID</p>";
+    }
+
+    const typeIcons = {
+      "Road Accident": "🚗",
+      "Fire": "🔥",
+      "Medical": "🏥",
+      "Construction": "🏗️",
+      "Crime": "⚠️"
+    };
+
+    let map, victimMarker, rescuerMarker, polyline, routeLine;
+    let path = [];
+    let lastPos = null;
+    let victimPos = null;
+    let rescuerPos = null;
+    let rescuerTracking = false;
+    let watchId = null;
+
+    function initMap(lat, lng) {
+      map = L.map('map').setView([lat, lng], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+
+      victimMarker = L.marker([lat, lng], {
+        icon: L.divIcon({
+          html: `<div style="background:#CC0000;color:white;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4)">SOS</div>`,
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+        })
+      }).addTo(map).bindPopup("🚨 Victim");
+
+      polyline = L.polyline([], { color: 'red', dashArray: '6 6' }).addTo(map);
+      document.getElementById("loading").style.display = "none";
+    }
+
+    function animate(newPos) {
+      if (!lastPos) {
+        victimMarker.setLatLng(newPos);
+        lastPos = newPos;
+        return;
+      }
+      let i = 0;
+      const steps = 20;
+      const latDiff = (newPos[0] - lastPos[0]) / steps;
+      const lngDiff = (newPos[1] - lastPos[1]) / steps;
+      const interval = setInterval(() => {
+        if (i >= steps) { clearInterval(interval); lastPos = newPos; return; }
+        victimMarker.setLatLng([lastPos[0] + latDiff * i, lastPos[1] + lngDiff * i]);
+        i++;
+      }, 50);
+    }
+
+    function getDistance(lat1, lng1, lat2, lng2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLng = (lng2 - lng1) * Math.PI / 180;
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function updateDistance() {
+      if (!victimPos || !rescuerPos) return;
+      const d = getDistance(victimPos[0], victimPos[1], rescuerPos[0], rescuerPos[1]);
+      document.getElementById("dist-value").textContent =
+        d < 1000 ? `${Math.round(d)} m` : `${(d / 1000).toFixed(2)} km`;
+    }
+
+    function drawLine() {
+      if (!victimPos || !rescuerPos) return;
+      if (routeLine) map.removeLayer(routeLine);
+      routeLine = L.polyline([rescuerPos, victimPos], {
+        color: '#3498db', weight: 3, dashArray: '6,6'
+      }).addTo(map);
+    }
+
+    const rescuerDivIcon = L.divIcon({
+      html: `<div style="background:#1565C0;color:white;border-radius:50%;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:bold;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.4)">YOU</div>`,
+      iconSize: [36, 36],
+      iconAnchor: [18, 18],
+    });
+
+    db.ref("sessions/" + sessionId).on("value", snap => {
+      const d = snap.val();
+      if (!d) return;
+
+      const status = d.status || "active";
+      const badge = document.getElementById("status-badge");
+      badge.textContent = status.toUpperCase();
+      badge.className = status;
+
+      const type = d.type || "Emergency";
+      document.getElementById("type-text").textContent = type;
+      document.getElementById("type-icon").textContent = typeIcons[type] || "⚠️";
+
+      if (d.lat && d.lng) {
+        if (!map) initMap(d.lat, d.lng);
+        const pos = [d.lat, d.lng];
+        victimPos = pos;
+        animate(pos);
+        path.push(pos);
+        polyline.setLatLngs(path);
+        map.setView(pos);
+        document.getElementById("victim-coords").textContent =
+          `${d.lat.toFixed(5)}, ${d.lng.toFixed(5)}`;
+      }
+
+      if (d.rescuer && d.rescuer.lat && d.rescuer.lng) {
+        rescuerPos = [d.rescuer.lat, d.rescuer.lng];
+
+        if (!rescuerMarker) {
+          rescuerMarker = L.marker(rescuerPos, { icon: rescuerDivIcon })
+            .addTo(map).bindPopup("🚑 Rescuer");
+        } else {
+          rescuerMarker.setLatLng(rescuerPos);
+        }
+
+        document.getElementById("rescuer-coords").textContent =
+          `${d.rescuer.lat.toFixed(5)}, ${d.rescuer.lng.toFixed(5)}`;
+
+        drawLine();
+        updateDistance();
+      }
+
+      if (status === "resolved" || status === "cancelled") {
+        document.getElementById("btn-rescuer").disabled = true;
+        document.getElementById("btn-resolve").disabled = true;
+        stopRescuerTracking();
+      }
+    });
+
+    function startRescuerTracking() {
+      if (rescuerTracking) { showToast("Already sharing your location"); return; }
+      if (!navigator.geolocation) { showToast("❌ Geolocation not supported"); return; }
+
+      rescuerTracking = true;
+      document.getElementById("btn-rescuer").textContent = "📡 Tracking...";
+      document.getElementById("btn-rescuer").disabled = true;
+      showToast("📍 Now sharing your live location");
+
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          rescuerPos = [lat, lng];
+
+          db.ref(`sessions/${sessionId}/rescuer`).set({
+            lat, lng, time: Date.now()
+          });
+
+          if (!rescuerMarker) {
+            rescuerMarker = L.marker([lat, lng], { icon: rescuerDivIcon })
+              .addTo(map).bindPopup("🚑 Rescuer");
+          } else {
+            rescuerMarker.setLatLng([lat, lng]);
+          }
+
+          document.getElementById("rescuer-coords").textContent =
+            `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+
+          drawLine();
+          updateDistance();
+        },
+        (err) => {
+          showToast("❌ GPS error: " + err.message);
+          rescuerTracking = false;
+          document.getElementById("btn-rescuer").textContent = "📍 I'm the Rescuer";
+          document.getElementById("btn-rescuer").disabled = false;
+        },
+        { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+      );
+    }
+
+    function stopRescuerTracking() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      rescuerTracking = false;
+    }
+
+    function markResolved() {
+      if (!confirm("Mark this emergency as resolved?\nThis will notify the admin.")) return;
+      db.ref(`sessions/${sessionId}`).update({ status: "resolved" }).then(() => {
+        showToast("✅ Session marked as resolved");
+        stopRescuerTracking();
+        document.getElementById("btn-rescuer").disabled = true;
+        document.getElementById("btn-resolve").disabled = true;
+      });
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 3000);
+    }
+  </script>
+</body>
+</html>

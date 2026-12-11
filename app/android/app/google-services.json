@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "565648191879",
+    "firebase_url": "https://rapid-crisis-response-831d3-default-rtdb.firebaseio.com",
+    "project_id": "rapid-crisis-response-831d3",
+    "storage_bucket": "rapid-crisis-response-831d3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:565648191879:android:7b8d6cf4e031759d386322",
+        "android_client_info": {
+          "package_name": "com.example.rcr_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAAjdipwSMhvGBwn8Fy713BftyfD_C3Thk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

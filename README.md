@@ -1,16 +1,57 @@
-# rcr_app
+# Rapid Crisis Response (RCR)
 
-A new Flutter project.
+Rapid Crisis Response is a project combining a Flutter mobile application and a web-based emergency response interface.
 
-## Getting Started
+## Project Structure
 
-This project is a starting point for a Flutter application.
+```text
+rapid-crisis-response/
++-- app/                 # Flutter mobile application
+|   +-- lib/
+|   +-- android/
+|   +-- ios/
+|   +-- assets/
+|   +-- test/
+|   +-- web/             # Flutter web support files
+|   +-- pubspec.yaml
+|
++-- web/                 # Web-based interface and admin panel
+    +-- index.html
+    +-- admin.html
+    +-- resolved.html
+    +-- style.css
+    +-- admin.css
+    +-- script.js
+    +-- admin.js
+```
 
-A few resources to get you started if this is your first Flutter project:
+## Technologies
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+- Flutter and Dart
+- HTML
+- CSS
+- JavaScript
+- Firebase
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Running the Flutter Application
+
+1. Install Flutter and configure your development environment.
+2. Open a terminal in the `app` directory.
+3. Install dependencies:
+
+```bash
+flutter pub get
+flutter run
+```
+
+## Opening the Web Interface
+
+Open `web/index.html` using a local development server or browser.
+
+## Firebase Configuration
+
+The Flutter application uses the Firebase project configured in its Firebase configuration files.
+
+## Important
+
+The `app/web/` directory belongs to Flutter. The root `web/` directory contains the separate web interface and admin panel.
